@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PUID=99 PGID=100 TZ=Europe/Madrid NARRARR_PUERTO=8787 \
     NARRARR_CONFIG=/config NARRARR_BIBLIOTECA=/audiolibros NARRARR_DESCARGAS=/descargas
 
-RUN apt-get update && apt-get install -y --no-install-recommends gosu tzdata \
+RUN apt-get update && apt-get install -y --no-install-recommends gosu tzdata ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

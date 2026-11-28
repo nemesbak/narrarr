@@ -56,12 +56,32 @@ async function api(ruta, { method = 'GET', body } = {}) {
   let datos = null;
   const texto = await r.text();
   try { datos = texto ? JSON.parse(texto) : null; } catch { datos = texto; }
+  if (r.status === 401 && datos && datos.login) { mostrarLogin(); throw new Error(datos.detalle); }
   if (!r.ok) {
     let msg = datos && datos.detalle;
     if (Array.isArray(msg)) msg = msg.map((x) => x.msg || x).join('; ');
     throw new Error(msg || `Error ${r.status} del servidor`);
   }
   return datos;
+}
+
+/* ---------- entrar (clave de la web) ---------- */
+let loginVisible = false;
+function mostrarLogin() {
+  if (loginVisible) return;
+  loginVisible = true;
+  document.body.insertAdjacentHTML('beforeend', `<div class="login-fondo" id="login"><form class="login-caja" id="fLogin">
+    <img src="icon.svg" alt="" width="56" height="56"><h1>Narrarr</h1><p class="texto3">Escribe la clave para entrar</p>
+    <input type="password" id="lClave" autocomplete="current-password" aria-label="Clave" required>
+    <button class="btn prim" type="submit">Entrar</button><p class="resultado ko" id="lErr" aria-live="polite"></p></form></div>`);
+  const f = document.getElementById('fLogin');
+  setTimeout(() => document.getElementById('lClave').focus(), 30);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: document.getElementById('lClave').value }) });
+    if (r.ok) { location.reload(); return; }
+    document.getElementById('lErr').textContent = 'Clave incorrecta';
+  });
 }
 
 /* ---------- toasts ---------- */
@@ -77,6 +97,8 @@ const fallo = (e) => toast(e.message || String(e), 'error');
 
 /* ---------- iconos ---------- */
 const I = {
+  descubrir: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  saga: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.5-1 3 15-3.5 1z"/>',
   peticiones: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   biblioteca: '<path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2.5zM4 19.5A2 2 0 0 0 6 22h12v-3"/><path d="M9 7h5"/>',
   anadir: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
@@ -143,7 +165,7 @@ const guardar = (k, v) => { try { localStorage.setItem('narrarr-' + k, v); } cat
 
 /* ---------- menú ---------- */
 const MENU = [
-  ['biblioteca', 'Biblioteca', 'biblioteca'], ['añadir', 'Añadir', 'anadir'], ['autores', 'Autores', 'autores'],
+  ['biblioteca', 'Biblioteca', 'biblioteca'], ['descubrir', 'Descubrir', 'descubrir'], ['añadir', 'Añadir', 'anadir'], ['autores', 'Autores', 'autores'],
   ['deseados', 'Deseados', 'deseados'], ['peticiones', 'Peticiones', 'peticiones'], ['actividad', 'Actividad', 'actividad'], ['ajustes', 'Ajustes', 'ajustes'], ['sistema', 'Sistema', 'sistema'],
 ];
 $('#menu').innerHTML = MENU.map(([r, t, i]) => `<li><a href="#/${r}" data-ruta="${r}" aria-label="${t}">${ico(i)}<span class="txt">${t}</span>${r === 'actividad' ? '<span class="cuenta-menu" id="cuentaCola" hidden></span>' : ''}${r === 'peticiones' ? '<span class="cuenta-menu" id="cuentaPet" hidden></span>' : ''}</a></li>`).join('');
@@ -396,11 +418,14 @@ vistas.libro = async (el, [id]) => {
       const arch = l.archivos || [];
       const desc = l.descargas || [];
       panel.innerHTML = `${l.ruta ? `<p class="texto3 peq">${ico('carpeta')} <code>${esc(l.ruta)}</code></p>` : ''}
+        ${arch.length > 1 ? `<p><button class="btn peq" id="bUnir">${ico('importar')} Unir las ${arch.length} partes en un M4B</button> <span class="texto3 peq">Con capítulos y portada; la descarga original sigue intacta</span></p>` : ''}
         ${arch.length ? `<div class="tabla-envolt"><table><thead><tr><th>Archivo</th><th class="num">Duración</th><th class="num">Tamaño</th></tr></thead><tbody>
           ${arch.map((a) => { const n = typeof a === 'string' ? a : (a.nombre || a.ruta); return `<tr><td class="trunc" title="${esc(n)}">${esc(n)}</td><td class="num">${duracion(a.duracion_min)}</td><td class="num">${a.tamano ? tamano(a.tamano) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`
           : vacio('carpeta', 'Aún no hay archivos', l.estado === 'descargado' ? 'Escanea la biblioteca para ver los archivos.' : 'Cuando se descargue e importe, aparecerán aquí.')}
         ${desc.length ? `<h3 style="margin-top:22px">Descargas</h3><div class="tabla-envolt"><table><thead><tr><th>Lanzamiento</th><th>Estado</th><th class="num">Tamaño</th><th class="ocultar-movil">Añadida</th></tr></thead><tbody>
           ${desc.map((d) => `<tr><td class="trunc" title="${esc(d.titulo_release)}">${esc(d.titulo_release)}<div class="texto3 peq">${esc(d.indexador || '')}${d.error ? ` · <span class="motivo-rech">${esc(d.error)}</span>` : ''}</div></td><td>${insignia(d.estado)}</td><td class="num">${tamano(d.tamano)}</td><td class="ocultar-movil" title="${esc(fechaTitulo(d['añadido']))}">${relativa(d['añadido'])}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+      const bu = $('#bUnir', panel);
+      if (bu) bu.onclick = async () => { bu.disabled = true; try { const r = await api(`/libros/${l.id}/unir`, { method: 'POST' }); toast(r.mensaje); } catch (e) { fallo(e); bu.disabled = false; } };
     } else {
       const h = l.historial || [];
       panel.innerHTML = h.length ? `<div class="panel">${h.map(itemHistorial).join('')}</div>` : vacio('reloj', 'Sin historial', 'Aquí verás búsquedas, capturas e importaciones de este libro.');
@@ -766,6 +791,11 @@ const SECCIONES = [
     ['captura_automatica', 'Capturar automáticamente', 'bool', 'Al buscar deseados, descarga el mejor lanzamiento que no esté rechazado'],
     ['puntuacion_minima', 'Puntuación mínima', 'number', 'Por debajo de esta puntuación no se captura solo'],
     ['puntos_m4b', 'Puntos por M4B', 'number'], ['puntos_mp3', 'Puntos por MP3', 'number'], ['puntos_flac', 'Puntos por FLAC', 'number'] ] },
+  { id: 'calidad', titulo: 'Calidad de lo que entra', ico: 'ok', desc: 'Que no entren libros a medias y que los que vienen por partes queden en un solo archivo.', campos: [
+    ['comprobar_duracion', 'Rechazar libros incompletos', 'bool', 'Compara la duración con la de Audible; si se queda corto, descarta ese lanzamiento y busca otro'],
+    ['tolerancia_duracion', 'Mínimo de duración (%)', 'number', 'Por debajo de este porcentaje de la duración de Audible se considera incompleto (85 por defecto)'],
+    ['unir_m4b', 'Unir las partes en un M4B', 'bool', 'Varios mp3 o CD1/CD2 → un solo M4B con capítulos, portada y metadatos'],
+    ['m4b_kbps', 'Calidad al recodificar (kbps)', 'number', 'Solo si hay que convertir de mp3; los m4a se unen sin recodificar'] ] },
   { id: 'programacion', titulo: 'Programación', ico: 'reloj', desc: 'Cada cuánto se ejecutan las tareas automáticas.', campos: [
     ['intervalo_buscar_deseados', 'Buscar deseados cada (minutos)', 'number'], ['intervalo_escanear_biblioteca', 'Escanear biblioteca cada (minutos)', 'number'],
     ['intervalo_vigilar_autores', 'Vigilar autores cada (minutos)', 'number'], ['intervalo_comprobar_descargas', 'Comprobar descargas cada (minutos)', 'number'],
@@ -828,6 +858,101 @@ vistas.ajustes = async (el) => {
     } catch (e) { out.className = 'resultado ko'; out.textContent = '✕ ' + e.message; }
     b.disabled = false;
   }));
+};
+
+/* ---------- Descubrir (escaparate de Audible, como Seerr) ---------- */
+const ORDENES_D = [['populares', '🔥 Más escuchados'], ['novedades', '🆕 Novedades'], ['valorados', '⭐ Mejor valorados']];
+const SITU_D = { disponible: ['descargado', 'En la biblioteca'], en_camino: ['descargando', 'En camino'], pendiente: ['deseado', 'Pedido'] };
+
+function tarjetaDescubrir(x) {
+  const s = SITU_D[x.situacion];
+  return `<article class="desc-tarj" data-asin="${esc(x.asin)}" tabindex="0" aria-label="${esc(x.titulo)}">
+    <div class="desc-portada">${x.portada ? imgPortada(x.portada, x.titulo) : ''}${s ? `<span class="insignia ${s[0]} desc-ins">${s[1]}</span>` : ''}</div>
+    <b class="desc-tit">${esc(x.titulo)}</b><span class="texto3 peq desc-aut">${esc((x.autores || []).slice(0, 2).join(', '))}</span>
+    <span class="texto3 peq">${[duracion(x.duracion_min), x.anio].filter(Boolean).join(' · ')}</span></article>`;
+}
+
+async function fichaDescubrir(x, alCambiar) {
+  const s = SITU_D[x.situacion];
+  const f = abrirModal({ titulo: esc(x.titulo), ancho: true,
+    cuerpo: `<div class="desc-ficha">${x.portada ? `<div class="desc-ficha-img">${imgPortada(x.portada, x.titulo)}</div>` : ''}<div>
+      <div>de <b>${esc((x.autores || []).join(', ') || 'Autor desconocido')}</b>${(x.narradores || []).length ? ` · narrado por <b>${esc(x.narradores[0])}</b>` : ''}</div>
+      <div class="texto3 peq" style="margin:4px 0 10px">${[duracion(x.duracion_min), x.anio, x.serie ? `${esc(x.serie)}${x.serie_pos ? ` #${esc(x.serie_pos)}` : ''}` : ''].filter(Boolean).join(' · ')}</div>
+      ${s ? `<p>${insignia(s[0]).replace(/>[^<]*</, `>${s[1]}<`)}</p>` : ''}<p class="sinopsis">${esc(x.sinopsis || '')}</p><div id="dSaga"></div></div></div>`,
+    pie: `<button class="btn" data-cerrar>Cerrar</button>${x.libro_id ? `<a class="btn" href="#/libro/${x.libro_id}">Ver ficha</a>` : ''}${x.situacion === 'libre' ? `<button class="btn prim" id="dAnadir">${ico('anadir')} Añadir y buscar</button>` : ''}` });
+  const b = $('#dAnadir', f);
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { await api('/libros', { method: 'POST', body: { asin: x.asin, buscar_ya: true } }); toast(`«${x.titulo}» añadido; buscándolo`); cerrarModal(); alCambiar(); } catch (e) { fallo(e); b.disabled = false; }
+  };
+  if (x.serie) {
+    try {
+      const saga = (await api(`/metadatos/serie?asin=${encodeURIComponent(x.asin)}`)) || [];
+      const libres = saga.filter((y) => y.situacion === 'libre');
+      if (saga.length > 1) $('#dSaga', f).innerHTML = `<h3 style="margin:14px 0 6px">${ico('saga')} ${esc(x.serie)} (${saga.length} libros)</h3>
+        <ol class="peq" style="margin:0 0 10px;padding-left:20px">${saga.map((y) => `<li>${esc(y.titulo)}${SITU_D[y.situacion] ? ` <span class="texto3">· ${SITU_D[y.situacion][1]}</span>` : ''}</li>`).join('')}</ol>
+        ${libres.length ? `<button class="btn peq" id="dSagaBtn">${ico('anadir')} Añadir los ${libres.length} que faltan</button>` : ''}`;
+      const sb = $('#dSagaBtn', f);
+      if (sb) sb.onclick = async () => {
+        sb.disabled = true;
+        let n = 0;
+        for (const y of libres) { try { await api('/libros', { method: 'POST', body: { asin: y.asin, buscar_ya: true } }); n++; } catch { /* ya estaba */ } }
+        toast(`${n} libros de la saga añadidos`); cerrarModal(); alCambiar();
+      };
+    } catch { /* sin saga */ }
+  }
+}
+
+vistas.descubrir = async (el, partes, params) => {
+  const est = { orden: params.get('orden') || guardado('d-orden', 'populares'), categoria: params.get('cat') ?? guardado('d-cat', ''), pagina: 1, q: '' };
+  el.innerHTML = `<div class="cabecera"><h1>Descubrir</h1><span class="sub">Audiolibros en castellano de Audible</span></div>
+    <div class="desc-barra"><input type="search" id="dQ" placeholder="Buscar título o autor…" aria-label="Buscar audiolibros">
+      <div class="pestanas desc-ord" role="tablist">${ORDENES_D.map(([k, t]) => `<button role="tab" data-o="${k}" aria-selected="${est.orden === k}">${t}</button>`).join('')}</div></div>
+    <div class="desc-chips" id="dCats"></div><div id="dRes">${skRejilla(12)}</div><div id="dMas" style="text-align:center;margin:18px 0"></div>`;
+  const res = $('#dRes', el), mas = $('#dMas', el);
+  let items = [];
+  const pintar = () => {
+    res.innerHTML = items.length ? `<div class="rejilla desc-rej">${items.map(tarjetaDescubrir).join('')}</div>` : vacio('buscar', 'Nada por aquí', 'Prueba con otra categoría u otra búsqueda.');
+    $$('.desc-tarj', res).forEach((t) => {
+      const abrir = () => fichaDescubrir(items.find((x) => x.asin === t.dataset.asin), cargar);
+      t.addEventListener('click', abrir);
+      t.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
+    });
+  };
+  const cargar = async (masPag = false) => {
+    if (!masPag) { est.pagina = 1; res.innerHTML = skRejilla(12); }
+    mas.innerHTML = '';
+    try {
+      let nuevos, cats = null;
+      if (est.q) {
+        nuevos = ((await api(`/metadatos/buscar?q=${encodeURIComponent(est.q)}`)) || []).filter((m) => m.asin).map((m) => ({
+          asin: m.asin, titulo: m.titulo, autores: m.autores, narradores: m.narradores, duracion_min: m.duracion_min, anio: m.anio,
+          portada: m.portada, serie: m.serie, serie_pos: m.serie_pos, sinopsis: m.sinopsis, situacion: m.en_biblioteca ? 'en_camino' : 'libre' }));
+      } else {
+        const r = await api(`/descubrir?orden=${est.orden}&categoria=${est.categoria}&pagina=${est.pagina}`);
+        nuevos = r.resultados || []; cats = r.categorias;
+      }
+      items = masPag ? [...items, ...nuevos.filter((n) => !items.some((x) => x.asin === n.asin))] : nuevos;
+      if (cats && !$('#dCats', el).children.length) {
+        $('#dCats', el).innerHTML = [{ id: '', nombre: 'Todo' }, ...cats].map((c) => `<button class="chip" data-c="${c.id}" aria-pressed="${est.categoria === c.id}">${esc(c.nombre)}</button>`).join('');
+        $$('[data-c]', el).forEach((b) => b.addEventListener('click', () => {
+          est.categoria = b.dataset.c; guardar('d-cat', est.categoria);
+          $$('[data-c]', el).forEach((x) => x.setAttribute('aria-pressed', x === b)); cargar();
+        }));
+      }
+      pintar();
+      if (!est.q && nuevos.length) {
+        mas.innerHTML = '<button class="btn" id="dMasB">Cargar más</button>';
+        $('#dMasB', mas).onclick = () => { est.pagina++; cargar(true); };
+      }
+    } catch (e) { res.innerHTML = `<p class="resultado ko">${esc(e.message)}</p>`; }
+  };
+  $$('[data-o]', el).forEach((b) => b.addEventListener('click', () => {
+    est.orden = b.dataset.o; guardar('d-orden', est.orden); est.q = ''; $('#dQ', el).value = '';
+    $$('[data-o]', el).forEach((x) => x.setAttribute('aria-selected', x === b)); cargar();
+  }));
+  $('#dQ', el).addEventListener('input', debounce((e) => { est.q = e.target.value.trim(); cargar(); }, 450));
+  await cargar();
 };
 
 /* ---------- Peticiones (como Seerr) ---------- */
@@ -922,7 +1047,8 @@ vistas.peticiones = async (el, partes) => {
       <div class="campo"><label for="pDias">Cada cuántos días</label><input id="pDias" name="peticiones_periodo_dias" type="number" min="1" value="${aj.peticiones_periodo_dias ?? 30}"></div>
     </div></section>
     <section class="panel"><h2>${ico('campana')} Avisos a los usuarios</h2><div class="rejilla-campos">
-      <div class="campo"><label for="pTok">Token del bot de usuarios</label><input id="pTok" name="telegram_token_usuarios" type="password" autocomplete="new-password" value="" placeholder="${aj.telegram_token_usuarios === MASCARA ? '•••• guardada (escribe para cambiarla)' : 'Token de BotFather'}"><span class="ayuda">Con este bot se avisa a cada usuario cuando aprueban o llega su audiolibro</span></div>
+      <div class="campo"><label for="pTok">Token del bot de usuarios</label><input id="pTok" name="telegram_token_usuarios" type="password" autocomplete="new-password" value="" placeholder="${aj.telegram_token_usuarios === MASCARA ? '•••• guardada (escribe para cambiarla)' : 'Token de BotFather'}"><span class="ayuda">Con este bot se avisa a cada usuario cuando aprueban o llega su audiolibro, y a ti te llegan las pendientes con botones para aprobar</span></div>
+      <div class="campo"><label for="pAdm">Tu chat de Telegram (administrador)</label><input id="pAdm" name="peticiones_chat_admin" type="text" value="${esc(aj.peticiones_chat_admin || '')}" placeholder="${esc(aj.telegram_chat || 'ID numérico')}"><span class="ayuda">Vacío = el chat de Notificaciones. Tiene que haber hablado antes con el bot de usuarios</span></div>
     </div></section>
     <section class="panel"><h2>${ico('enlace')} Clave API</h2><p class="texto3 peq" style="margin-top:-6px">La usa el bot (cabecera <code>X-Api-Key</code>) para buscar y pedir en nombre de los usuarios.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><code id="pClave" style="user-select:all">${esc(clave.api_key || '')}</code><button type="button" class="btn peq" id="pNueva">${ico('refrescar')} Generar otra</button></div></section>
@@ -934,6 +1060,7 @@ vistas.peticiones = async (el, partes) => {
       if (!i.name) return;
       if (i.type === 'checkbox') d[i.name] = i.checked;
       else if (i.type === 'password') { if (i.value) d[i.name] = i.value; }
+      else if (i.type === 'text') d[i.name] = i.value.trim();
       else d[i.name] = Number(i.value);
     });
     try { await api('/ajustes', { method: 'PUT', body: d }); toast('Guardado'); vistas.peticiones(el, ['opciones']); } catch (err) { fallo(err); }
@@ -950,6 +1077,7 @@ vistas.sistema = async (el) => {
   el.innerHTML = `<div class="cabecera"><h1>Sistema</h1><span class="sub" id="ver"></span></div>
     <section class="panel"><h2>${ico('enlace')} Estado</h2><div id="sEst">${skLineas(2)}</div></section>
     <section class="panel"><h2>${ico('reloj')} Tareas</h2><div id="sTar">${skLineas(3)}</div></section>
+    <section class="panel"><h2>${ico('ajustes')} Clave de acceso</h2><div id="sClave"></div></section>
     <section class="panel"><h2 style="flex-wrap:wrap">${ico('lista')} Registro <span class="espacio"></span>
       <label class="interruptor peq" style="font-weight:500"><input type="checkbox" id="autoLog"> Autorefresco</label>
       <button class="btn peq" id="recLog">${ico('refrescar')} Recargar</button></h2><pre class="log" id="log" tabindex="0" aria-label="Registro del sistema">Cargando…</pre></section>`;
@@ -994,7 +1122,25 @@ vistas.sistema = async (el) => {
       if (abajo) pre.scrollTop = pre.scrollHeight;
     } catch (e) { pre.textContent = 'No he podido leer el registro: ' + e.message; }
   };
-  await Promise.all([estado(), tareas(), log()]);
+  const clave = async () => {
+    const z = $('#sClave', el);
+    let s = { protegido: false };
+    try { s = await api('/sesion'); } catch { /* nada */ }
+    z.innerHTML = `<p class="texto3 peq" style="margin-top:-6px">${s.protegido ? '🔒 La web pide clave para entrar. La API del bot va con su propia clave y no se ve afectada.' : '🔓 Ahora cualquiera que llegue a esta web puede entrar. Pon una clave antes de abrirla fuera de casa.'}</p>
+      <form id="fClave" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="password" id="nClave" autocomplete="new-password" minlength="6" placeholder="${s.protegido ? 'Clave nueva' : 'Clave (mínimo 6)'}" aria-label="Clave nueva" style="max-width:260px">
+      <button class="btn peq prim" type="submit">${s.protegido ? 'Cambiar clave' : 'Poner clave'}</button>${s.protegido ? '<button class="btn peq" type="button" id="qClave">Quitar clave</button><button class="btn peq" type="button" id="salir">Cerrar sesión</button>' : ''}</form>`;
+    $('#fClave', z).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = $('#nClave', z).value;
+      if (v.length < 6) { toast('Mínimo 6 caracteres', 'error'); return; }
+      try { await api('/sesion/clave', { method: 'POST', body: { nueva: v } }); toast('Clave guardada'); clave(); } catch (err) { fallo(err); }
+    });
+    const q = $('#qClave', z);
+    if (q) q.onclick = async () => { const ok = await confirmar({ titulo: 'Quitar la clave', texto: 'La web quedará abierta sin clave.', boton: 'Quitar' }); if (ok) { await api('/sesion/clave', { method: 'POST', body: { nueva: '' } }); toast('Clave quitada'); clave(); } };
+    const sl = $('#salir', z);
+    if (sl) sl.onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.reload(); };
+  };
+  await Promise.all([estado(), tareas(), log(), clave()]);
   let t = null;
   const auto = $('#autoLog', el);
   auto.checked = guardado('autolog', '0') === '1';

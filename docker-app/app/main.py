@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import config, db, downloader, indexers, library, metadata, notify, peticiones, scheduler, scoring
+from . import auth, calidad, config, db, downloader, indexers, library, metadata, notify, peticiones, scheduler, scoring
 
 # ---------------- registro ----------------
 os.makedirs(config.RUTA_CONFIG, exist_ok=True)
@@ -40,6 +40,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 async def ciclo(_app):
     db.iniciar()
     peticiones.iniciar()
+    calidad.iniciar()
     log.info("Narrarr %s arrancado (biblioteca: %s)", config.VERSION, config.obtener("ruta_biblioteca"))
     tarea = asyncio.create_task(scheduler.bucle())
     yield
@@ -569,6 +570,89 @@ async def borrar_peticion(id_: int):
     return {"ok": True}
 
 
+# ---------------- descubrir (escaparate de Audible, como Seerr) ----------------
+
+async def _descubrir(orden: str, categoria: str, pagina: int) -> dict:
+    res = await metadata.descubrir(orden, categoria, pagina)
+    vistos, items = set(), []
+    for m in res:
+        if not m.get("asin") or m["asin"] in vistos:
+            continue
+        vistos.add(m["asin"])
+        items.append({"asin": m["asin"], "titulo": m["titulo"], "autores": m.get("autores") or [],
+                      "narradores": m.get("narradores") or [], "duracion_min": m.get("duracion_min"), "anio": m.get("anio"),
+                      "portada": m.get("portada"), "serie": m.get("serie"), "serie_pos": m.get("serie_pos"),
+                      "sinopsis": (m.get("sinopsis") or "")[:600], **peticiones.situacion(m["asin"])})
+    return {"orden": orden, "categoria": categoria, "pagina": pagina, "resultados": items,
+            "categorias": [{"id": k, "nombre": v} for k, v in sorted(metadata.CATEGORIAS.items(), key=lambda kv: kv[1])]}
+
+
+@app.get("/api/metadatos/serie")
+async def metadatos_serie(asin: str):
+    return [{"asin": m["asin"], "titulo": m["titulo"], "serie_pos": m.get("serie_pos"), **peticiones.situacion(m["asin"])}
+            for m in await metadata.serie(asin)]
+
+
+@app.get("/api/descubrir")
+async def descubrir(orden: str = "populares", categoria: str = "", pagina: int = 1):
+    return await _descubrir(orden, categoria, pagina)
+
+
+@app.post("/api/libros/{id_}/unir")
+async def unir_libro(id_: int):
+    _libro_o_404(id_)
+    if not shutil.which("ffmpeg"):
+        error(400, "Falta ffmpeg en el contenedor")
+    asyncio.get_running_loop().create_task(calidad.unir(id_))
+    return {"ok": True, "mensaje": "Uniendo en un M4B; tarda unos minutos"}
+
+
+# ---------------- sesión (clave de la web) ----------------
+
+@app.middleware("http")
+async def _sesion(request: Request, call_next):
+    ip = request.client.host if request.client else ""
+    if not auth.permitido(request.url.path, request.cookies.get(auth.COOKIE), ip):
+        return JSONResponse({"detalle": "Inicia sesión para entrar en Narrarr", "login": True}, status_code=401)
+    return await call_next(request)
+
+
+@app.get("/api/sesion")
+async def ver_sesion(request: Request):
+    return {"protegido": auth.protegido(), "dentro": not auth.protegido() or auth.sesion_valida(request.cookies.get(auth.COOKIE))}
+
+
+@app.post("/api/login")
+async def login(request: Request, datos: dict = Body(...)):
+    await asyncio.sleep(0.6)  # frena el probar claves a lo loco
+    if not auth.protegido() or not auth.comprobar_clave(datos.get("clave") or ""):
+        error(401, "Clave incorrecta")
+    r = JSONResponse({"ok": True})
+    r.set_cookie(auth.COOKIE, auth.crear_sesion(), max_age=auth.DURACION, httponly=True, samesite="lax",
+                 secure=request.url.scheme == "https")
+    return r
+
+
+@app.post("/api/logout")
+async def logout():
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(auth.COOKIE)
+    return r
+
+
+@app.post("/api/sesion/clave")
+async def cambiar_clave(request: Request, datos: dict = Body(...)):
+    nueva = (datos.get("nueva") or "").strip()
+    if nueva and len(nueva) < 6:
+        error(400, "La clave tiene que tener al menos 6 caracteres")
+    auth.poner_clave(nueva)
+    r = JSONResponse({"ok": True, "protegido": auth.protegido()})
+    if nueva:
+        r.set_cookie(auth.COOKIE, auth.crear_sesion(), max_age=auth.DURACION, httponly=True, samesite="lax",
+                     secure=request.url.scheme == "https")
+    return r
+
+
 # ---------------- API externa (bot de Telegram, etc.): cabecera X-Api-Key ----------------
 
 def _externo(request: Request):
@@ -590,6 +674,43 @@ async def externo_buscar(request: Request, q: str, usuario: str = ""):
                     "anio": m.get("anio"), "portada": m.get("portada"), "serie": m.get("serie"),
                     **peticiones.situacion(m.get("asin"))})
     return {"resultados": res, "permisos": peticiones.permisos(usuario) if usuario else None}
+
+
+@app.get("/api/externo/descubrir")
+async def externo_descubrir(request: Request, orden: str = "populares", categoria: str = "", pagina: int = 1):
+    _externo(request)
+    return await _descubrir(orden, categoria, pagina)
+
+
+@app.post("/api/externo/peticiones/serie", status_code=201)
+async def externo_pedir_serie(request: Request, datos: dict = Body(...)):
+    _externo(request)
+    try:
+        return await peticiones.crear_serie(datos.get("usuario"), datos.get("asin"), datos.get("servidor") or "",
+                                            datos.get("chat_id") or "", datos.get("origen") or "api")
+    except peticiones.Rechazo as e:
+        error(409, str(e))
+
+
+@app.get("/api/externo/serie")
+async def externo_serie(request: Request, asin: str):
+    _externo(request)
+    return [{"asin": m["asin"], "titulo": m["titulo"], "serie_pos": m.get("serie_pos"), **peticiones.situacion(m["asin"])}
+            for m in await metadata.serie(asin)]
+
+
+@app.post("/api/externo/peticiones/{id_}/{accion}")
+async def externo_resolver(request: Request, id_: int, accion: str, datos: dict | None = Body(None)):
+    """Aprobar/rechazar desde los botones de Telegram del administrador (el bot comprueba que es él)."""
+    _externo(request)
+    p = _peticion_o_404(id_)
+    if accion == "aprobar":
+        r = await peticiones.aprobar(id_, "admin (Telegram)")
+    elif accion == "rechazar":
+        r = await peticiones.rechazar(id_, ((datos or {}).get("motivo") or "").strip(), "admin (Telegram)")
+    else:
+        error(404, "Acción desconocida")
+    return {**r, "antes": p["estado"]}
 
 
 @app.get("/api/externo/permisos")

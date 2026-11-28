@@ -49,6 +49,12 @@ DEFINICIONES: dict[str, tuple[str | None, object, type]] = {
     "peticiones_limite": (None, 10, int),
     "peticiones_periodo_dias": (None, 30, int),
     "telegram_token_usuarios": ("TELEGRAM_TOKEN_USUARIOS", "", str),
+    "peticiones_chat_admin": (None, "", str),
+    # Calidad de lo que entra
+    "comprobar_duracion": (None, True, bool),
+    "tolerancia_duracion": (None, 85, int),
+    "unir_m4b": (None, True, bool),
+    "m4b_kbps": (None, 96, int),
     "api_key": ("NARRARR_API_KEY", "", str),
     # Puntuación ajustable
     "puntos_m4b": (None, 40, int),

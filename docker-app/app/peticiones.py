@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS usuarios_peticiones (
 
 def iniciar() -> None:
     db.conexion().executescript(ESQUEMA)
+    cols = {f["name"] for f in db.consultar("PRAGMA table_info(peticiones)")}
+    for c in ("serie", "serie_pos"):
+        if c not in cols:
+            db.ejecutar(f"ALTER TABLE peticiones ADD COLUMN {c} TEXT")
     if not config.obtener("api_key"):
         db.ajuste_guardar("api_key", secrets.token_hex(20))
 
@@ -91,7 +95,8 @@ class Rechazo(Exception):
     """Motivo legible para el usuario."""
 
 
-async def crear(usuario: str, asin: str, servidor: str = "", chat_id: str = "", origen: str = "api") -> dict:
+async def crear(usuario: str, asin: str, servidor: str = "", chat_id: str = "", origen: str = "api",
+                avisar_admin: bool = True) -> dict:
     usuario = (usuario or "").strip()
     if not usuario or not asin:
         raise Rechazo("Falta el usuario o el libro")
@@ -119,14 +124,64 @@ async def crear(usuario: str, asin: str, servidor: str = "", chat_id: str = "", 
         "usuario": usuario, "servidor": servidor, "chat_id": str(chat_id or ""), "origen": origen,
         "asin": asin, "titulo": f.get("titulo"), "autor": f.get("autor"), "narrador": f.get("narrador"),
         "portada_url": f.get("portada_url"), "duracion_min": f.get("duracion_min"),
+        "serie": f.get("serie") or None, "serie_pos": f.get("serie_pos") or None,
         "estado": "pendiente", "fecha": db.ahora()})
     db.historial("peticion", f"{usuario} pide «{f.get('titulo')}»")
     if p["autoaprobar"]:
         await aprobar(pid, "automático")
-    elif s["situacion"] != "pendiente":  # si otro ya lo pidió, el administrador ya tiene el aviso
-        _tarea(notify.telegram(f"📚 <b>Petición de audiolibro</b>\n{html.escape(usuario)} pide «{html.escape(f.get('titulo') or '')}»"
-                               f" de {html.escape(f.get('autor') or '?')}.\nApruébala o recházala en Narrarr → Peticiones."))
+    elif s["situacion"] != "pendiente" and avisar_admin:  # si otro ya lo pidió, el administrador ya tiene el aviso
+        _tarea(aviso_admin(obtener(pid)))
     return obtener(pid)
+
+
+async def crear_serie(usuario: str, asin: str, servidor: str = "", chat_id: str = "", origen: str = "api") -> dict:
+    """Pide todos los libros de la serie de este que aún no tenemos ni están pedidos (hasta donde llegue el cupo)."""
+    libros = await metadata.serie(asin)
+    if not libros:
+        raise Rechazo("Este audiolibro no pertenece a ninguna serie.")
+    creadas, ya, motivo = [], 0, ""
+    for m in libros:
+        if situacion(m["asin"])["situacion"] != "libre" or db.uno(
+                "SELECT id FROM peticiones WHERE asin=? AND usuario=? COLLATE NOCASE AND estado IN ('pendiente','aprobada')", (m["asin"], usuario)):
+            ya += 1
+            continue
+        try:
+            creadas.append(await crear(usuario, m["asin"], servidor, chat_id, origen, avisar_admin=False))
+        except Rechazo as e:
+            motivo = str(e)
+            break
+    pend = [c for c in creadas if c["estado"] == "pendiente"]
+    if pend:
+        nombres = ", ".join(f"«{html.escape(c['titulo'] or '')}»" for c in pend[:8])
+        _tarea(aviso_admin(pend[0], f"📚 <b>Saga pedida</b>\n{html.escape(usuario)} pide {len(pend)} libros de «{html.escape(libros[0].get('serie') or '')}»: {nombres}",
+                           [[{"text": f"✅ Aprobar los {len(pend)}", "callback_data": f"b:audiolibro:as:{','.join(str(c['id']) for c in pend)}"[:64]}]]))
+    return {"serie": libros[0].get("serie"), "total": len(libros), "creadas": creadas, "ya_estaban": ya, "motivo": motivo,
+            "permisos": permisos(usuario)}
+
+
+async def aviso_admin(p: dict, texto: str | None = None, botones: list | None = None) -> None:
+    """Aviso de petición pendiente al administrador por el bot de usuarios, con botones para aprobar o rechazar.
+    Si no hay bot de usuarios configurado, por el Telegram normal de Narrarr (sin botones)."""
+    texto = texto or (f"📚 <b>Petición de audiolibro</b>\n\n👤 {html.escape(p['usuario'])}\n🎧 <b>{html.escape(p['titulo'] or '')}</b>"
+                      f"{chr(10) + '✍️ ' + html.escape(p['autor']) if p.get('autor') else ''}"
+                      f"{chr(10) + '⏱️ ' + str(p['duracion_min'] // 60) + ' h' if p.get('duracion_min') else ''}")
+    token = config.obtener("telegram_token_usuarios")
+    chat = config.obtener("peticiones_chat_admin") or config.obtener("telegram_chat")
+    if not token or not chat:
+        await notify.telegram(texto + "\n\nApruébala o recházala en Narrarr → Peticiones.")
+        return
+    botones = botones or [[{"text": "✅ Aprobar", "callback_data": f"b:audiolibro:a:{p['id']}"},
+                           {"text": "❌ Rechazar", "callback_data": f"b:audiolibro:r:{p['id']}"}]]
+    try:
+        async with httpx.AsyncClient(timeout=15) as cli:
+            body = {"chat_id": chat, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": botones}}
+            if p.get("portada_url"):
+                r = await cli.post(f"https://api.telegram.org/bot{token}/sendPhoto", json={**body, "photo": p["portada_url"], "caption": texto[:1000]})
+                if r.status_code == 200:
+                    return
+            await cli.post(f"https://api.telegram.org/bot{token}/sendMessage", json={**body, "text": texto})
+    except Exception as e:  # noqa: BLE001
+        log.warning("No se pudo avisar al administrador: %s", e)
 
 
 async def aprobar(pid: int, quien: str = "admin") -> dict:

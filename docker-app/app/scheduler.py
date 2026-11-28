@@ -3,7 +3,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 
-from . import config, db, downloader, importer, indexers, library, metadata
+from . import calidad, config, db, downloader, importer, indexers, library, metadata
 
 log = logging.getLogger("narrarr.planificador")
 
@@ -54,7 +54,9 @@ async def buscar_y_capturar(libro: dict) -> str:
         db.actualizar("libros", libro["id"], {"estado": "deseado"})
         db.historial("fallo", f"Búsqueda fallida de «{libro['titulo']}»: {e}", libro["id"])
         raise
-    validos = [r for r in res if not r["rechazado"] and r["puntuacion"] >= (config.obtener("puntuacion_minima") or 0)]
+    malos = calidad.rechazados(libro["id"])  # lanzamientos que ya llegaron incompletos
+    validos = [r for r in res if not r["rechazado"] and r["titulo"] not in malos
+               and r["puntuacion"] >= (config.obtener("puntuacion_minima") or 0)]
     if not validos:
         db.actualizar("libros", libro["id"], {"estado": "deseado"})
         db.historial("buscado", f"Buscado «{libro['titulo']}»: {len(res)} resultados, ninguno aceptable", libro["id"])

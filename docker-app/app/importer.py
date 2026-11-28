@@ -5,7 +5,7 @@ import logging
 import os
 import shutil
 
-from . import db, library, notify
+from . import calidad, db, library, notify
 
 log = logging.getLogger("narrarr.importador")
 
@@ -74,8 +74,31 @@ async def importar(descarga_id: int, ruta_origen: str | None = None) -> dict:
     if not origen or not os.path.exists(origen):
         raise FileNotFoundError(f"No se encuentra la descarga en disco: {origen or '(sin ruta)'}")
     destino = library.carpeta_destino(libro)
+    ya_habia = set(os.listdir(destino)) if os.path.isdir(destino) else set()
     try:
         archivos = await asyncio.to_thread(_copiar_archivos, origen, destino)
+        # ¿Está completo? Si dura bastante menos que la edición de Audible, fuera y a buscar otro
+        motivo = await asyncio.to_thread(calidad.comprobar_duracion, libro, [os.path.join(destino, a) for a in archivos])
+        if motivo:
+            for a in archivos:
+                if a not in ya_habia:
+                    try:
+                        os.remove(os.path.join(destino, a))
+                    except OSError:
+                        pass
+            try:
+                if not os.listdir(destino):
+                    os.rmdir(destino)
+            except OSError:
+                pass
+            calidad.rechazar_lanzamiento(libro["id"], d["titulo_release"], motivo)
+            db.actualizar("descargas", descarga_id, {"estado": "fallida", "error": motivo, "terminado": db.ahora()})
+            db.actualizar("libros", libro["id"], {"estado": "deseado", "ultima_busqueda": None, "actualizado": db.ahora()})
+            db.historial("fallo", f"«{d['titulo_release']}» rechazado. {motivo}. Se buscará otro.", libro["id"])
+            await notify.telegram(f"⚠️ <b>Audiolibro incompleto</b>\n«{libro['titulo']}»: {motivo}. Lo descarto y busco otro.")
+            from . import scheduler  # evita import circular
+            asyncio.get_running_loop().create_task(scheduler.buscar_y_capturar(db.uno("SELECT * FROM libros WHERE id=?", (libro["id"],))))
+            return {"destino": None, "archivos": [], "rechazado": motivo}
         # Portada: Audible > existente en la descarga > embebida
         cover = os.path.join(destino, "cover.jpg")
         if not os.path.exists(cover):
@@ -103,4 +126,6 @@ async def importar(descarga_id: int, ruta_origen: str | None = None) -> dict:
     db.historial("importado", f"Importado «{libro['titulo']}» en {destino} ({len(archivos)} archivos)", libro["id"])
     log.info("Importado %s → %s", libro["titulo"], destino)
     await notify.libro_importado(libro)
+    if len([a for a in archivos if library.es_audio(a)]) > 1:
+        calidad.unir_en_segundo_plano(libro["id"])
     return {"destino": destino, "archivos": archivos}
