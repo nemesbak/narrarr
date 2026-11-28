@@ -1,6 +1,8 @@
 """Narrarr: API REST (FastAPI) + SPA estática."""
 import asyncio
+import hmac
 import logging
+import secrets
 import os
 import shutil
 from collections import deque
@@ -12,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import config, db, downloader, indexers, library, metadata, notify, scheduler, scoring
+from . import config, db, downloader, indexers, library, metadata, notify, peticiones, scheduler, scoring
 
 # ---------------- registro ----------------
 os.makedirs(config.RUTA_CONFIG, exist_ok=True)
@@ -37,6 +39,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 @asynccontextmanager
 async def ciclo(_app):
     db.iniciar()
+    peticiones.iniciar()
     log.info("Narrarr %s arrancado (biblioteca: %s)", config.VERSION, config.obtener("ruta_biblioteca"))
     tarea = asyncio.create_task(scheduler.bucle())
     yield
@@ -499,6 +502,117 @@ async def ver_log(lineas: int = 200):
         return {"lineas": []}
     with open(config.RUTA_LOG, encoding="utf-8", errors="replace") as fh:
         return {"lineas": [l.rstrip("\n") for l in deque(fh, maxlen=max(1, min(lineas, 5000)))]}
+
+
+# ---------------- peticiones (panel) ----------------
+
+def _peticion_o_404(id_: int) -> dict:
+    try:
+        return peticiones.obtener(id_)
+    except KeyError:
+        error(404, "Esa petición no existe")
+
+
+@app.get("/api/peticiones")
+async def ver_peticiones(estado: str | None = None, usuario: str | None = None, limite: int = 300):
+    return peticiones.listar(estado, usuario, limite)
+
+
+@app.get("/api/peticiones/resumen")
+async def resumen_peticiones():
+    c = {e: 0 for e in peticiones.ESTADOS}
+    for f in db.consultar("SELECT estado, COUNT(*) n FROM peticiones GROUP BY estado"):
+        c[f["estado"]] = f["n"]
+    return c
+
+
+@app.get("/api/peticiones/usuarios")
+async def usuarios_peticiones():
+    return await peticiones.lista_usuarios()
+
+
+@app.put("/api/peticiones/usuarios/{nombre}")
+async def guardar_usuario_peticiones(nombre: str, datos: dict = Body(...)):
+    try:
+        return peticiones.guardar_usuario(nombre, datos)
+    except (TypeError, ValueError):
+        error(400, "El límite tiene que ser un número")
+
+
+@app.get("/api/peticiones/clave")
+async def clave_api():
+    return {"api_key": config.obtener("api_key")}
+
+
+@app.post("/api/peticiones/clave")
+async def nueva_clave_api():
+    db.ajuste_guardar("api_key", secrets.token_hex(20))
+    return {"api_key": config.obtener("api_key")}
+
+
+@app.post("/api/peticiones/{id_}/aprobar")
+async def aprobar_peticion(id_: int):
+    _peticion_o_404(id_)
+    return await peticiones.aprobar(id_, "admin")
+
+
+@app.post("/api/peticiones/{id_}/rechazar")
+async def rechazar_peticion(id_: int, datos: dict | None = Body(None)):
+    _peticion_o_404(id_)
+    return await peticiones.rechazar(id_, ((datos or {}).get("motivo") or "").strip(), "admin")
+
+
+@app.delete("/api/peticiones/{id_}")
+async def borrar_peticion(id_: int):
+    _peticion_o_404(id_)
+    db.ejecutar("DELETE FROM peticiones WHERE id=?", (id_,))
+    return {"ok": True}
+
+
+# ---------------- API externa (bot de Telegram, etc.): cabecera X-Api-Key ----------------
+
+def _externo(request: Request):
+    clave = config.obtener("api_key") or ""
+    dada = request.headers.get("x-api-key") or ""
+    if not clave or not hmac.compare_digest(clave, dada):
+        error(401, "Clave API no válida")
+
+
+@app.get("/api/externo/buscar")
+async def externo_buscar(request: Request, q: str, usuario: str = ""):
+    _externo(request)
+    if not q.strip():
+        error(400, "Escribe algo para buscar")
+    res = []
+    for m in (await metadata.buscar(q.strip()))[:10]:
+        res.append({"asin": m.get("asin"), "titulo": m.get("titulo"), "autores": m.get("autores") or [],
+                    "narradores": m.get("narradores") or [], "duracion_min": m.get("duracion_min"),
+                    "anio": m.get("anio"), "portada": m.get("portada"), "serie": m.get("serie"),
+                    **peticiones.situacion(m.get("asin"))})
+    return {"resultados": res, "permisos": peticiones.permisos(usuario) if usuario else None}
+
+
+@app.get("/api/externo/permisos")
+async def externo_permisos(request: Request, usuario: str):
+    _externo(request)
+    return peticiones.permisos(usuario)
+
+
+@app.post("/api/externo/peticiones", status_code=201)
+async def externo_pedir(request: Request, datos: dict = Body(...)):
+    _externo(request)
+    try:
+        p = await peticiones.crear(datos.get("usuario"), datos.get("asin"), datos.get("servidor") or "",
+                                   datos.get("chat_id") or "", datos.get("origen") or "api")
+    except peticiones.Rechazo as e:
+        error(409, str(e))
+    return {**p, "permisos": peticiones.permisos(p["usuario"])}
+
+
+@app.get("/api/externo/peticiones")
+async def externo_mis_peticiones(request: Request, usuario: str):
+    _externo(request)
+    return {"peticiones": peticiones.listar(None, usuario, 30), "permisos": peticiones.permisos(usuario)}
 
 
 @app.api_route("/api/{resto:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

@@ -77,6 +77,7 @@ const fallo = (e) => toast(e.message || String(e), 'error');
 
 /* ---------- iconos ---------- */
 const I = {
+  peticiones: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   biblioteca: '<path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2.5zM4 19.5A2 2 0 0 0 6 22h12v-3"/><path d="M9 7h5"/>',
   anadir: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
   autores: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
@@ -143,9 +144,9 @@ const guardar = (k, v) => { try { localStorage.setItem('narrarr-' + k, v); } cat
 /* ---------- menú ---------- */
 const MENU = [
   ['biblioteca', 'Biblioteca', 'biblioteca'], ['añadir', 'Añadir', 'anadir'], ['autores', 'Autores', 'autores'],
-  ['deseados', 'Deseados', 'deseados'], ['actividad', 'Actividad', 'actividad'], ['ajustes', 'Ajustes', 'ajustes'], ['sistema', 'Sistema', 'sistema'],
+  ['deseados', 'Deseados', 'deseados'], ['peticiones', 'Peticiones', 'peticiones'], ['actividad', 'Actividad', 'actividad'], ['ajustes', 'Ajustes', 'ajustes'], ['sistema', 'Sistema', 'sistema'],
 ];
-$('#menu').innerHTML = MENU.map(([r, t, i]) => `<li><a href="#/${r}" data-ruta="${r}" aria-label="${t}">${ico(i)}<span class="txt">${t}</span>${r === 'actividad' ? '<span class="cuenta-menu" id="cuentaCola" hidden></span>' : ''}</a></li>`).join('');
+$('#menu').innerHTML = MENU.map(([r, t, i]) => `<li><a href="#/${r}" data-ruta="${r}" aria-label="${t}">${ico(i)}<span class="txt">${t}</span>${r === 'actividad' ? '<span class="cuenta-menu" id="cuentaCola" hidden></span>' : ''}${r === 'peticiones' ? '<span class="cuenta-menu" id="cuentaPet" hidden></span>' : ''}</a></li>`).join('');
 
 async function refrescarCuentaCola() {
   try {
@@ -153,6 +154,11 @@ async function refrescarCuentaCola() {
     const n = (d || []).filter((x) => x.estado === 'en_cola' || x.estado === 'descargando').length;
     const el = $('#cuentaCola');
     el.hidden = !n; el.textContent = n;
+  } catch { /* silencio */ }
+  try {
+    const r = await api('/peticiones/resumen');
+    const el = $('#cuentaPet');
+    el.hidden = !(r && r.pendiente); el.textContent = (r && r.pendiente) || '';
   } catch { /* silencio */ }
 }
 
@@ -691,7 +697,7 @@ vistas.deseados = async (el) => {
 
 /* ---------- Actividad ---------- */
 const ICO_HIST = { buscado: 'buscar', capturado: 'descargar', importado: 'importar', fallo: 'fallo', borrado: 'borrar' };
-const TIPO_HIST = { buscado: 'Búsqueda', capturado: 'Capturado', importado: 'Importado', fallo: 'Fallo', borrado: 'Borrado' };
+const TIPO_HIST = { peticion: 'Petición', buscado: 'Búsqueda', capturado: 'Capturado', importado: 'Importado', fallo: 'Fallo', borrado: 'Borrado' };
 function itemHistorial(h) {
   return `<div class="hist-item"><div class="hist-ico t-${esc(h.tipo)}" title="${esc(TIPO_HIST[h.tipo] || h.tipo)}">${ico(ICO_HIST[h.tipo] || 'reloj')}</div>
     <div style="min-width:0;flex:1"><div><b>${esc(TIPO_HIST[h.tipo] || h.tipo)}</b>${h.libro_id ? ` · <a href="#/libro/${h.libro_id}">${esc(h.libro_titulo || 'ver libro')}</a>` : ''}</div>
@@ -822,6 +828,121 @@ vistas.ajustes = async (el) => {
     } catch (e) { out.className = 'resultado ko'; out.textContent = '✕ ' + e.message; }
     b.disabled = false;
   }));
+};
+
+/* ---------- Peticiones (como Seerr) ---------- */
+const ESTADOS_PET = { pendiente: 'Pendiente', aprobada: 'Aprobada', disponible: 'Disponible', rechazada: 'Rechazada', fallida: 'Fallida' };
+const CLASE_PET = { pendiente: 'deseado', aprobada: 'descargando', disponible: 'descargado', rechazada: 'ignorado', fallida: 'fallida' };
+const insPet = (e) => `<span class="insignia ${CLASE_PET[e] || ''}">${esc(ESTADOS_PET[e] || e)}</span>`;
+const triSel = (nombre, v, si, no) => `<select name="${nombre}" aria-label="${esc(nombre)}">
+  <option value="defecto" ${v == null ? 'selected' : ''}>General</option><option value="1" ${v === 1 ? 'selected' : ''}>${si}</option><option value="0" ${v === 0 ? 'selected' : ''}>${no}</option></select>`;
+
+vistas.peticiones = async (el, partes) => {
+  const tab = partes[0] || 'pendientes';
+  const tabs = [['pendientes', 'Pendientes'], ['todas', 'Todas'], ['usuarios', 'Usuarios y permisos'], ['opciones', 'Opciones']];
+  el.innerHTML = `<div class="cabecera"><h1>Peticiones</h1><span class="sub">Lo que piden tus usuarios desde el bot</span></div>
+    <div class="pestanas" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${t}<span class="cuenta-tab" id="ct_${k}"></span></button>`).join('')}</div>
+    <div id="pz">${skLineas(4)}</div>`;
+  $$('[data-t]', el).forEach((b) => b.addEventListener('click', () => { location.hash = '#/peticiones/' + b.dataset.t; }));
+  const z = $('#pz', el);
+  try { const r = await api('/peticiones/resumen'); if (r && r.pendiente) $('#ct_pendientes', el).textContent = ` ${r.pendiente}`; } catch { /* nada */ }
+
+  if (tab === 'pendientes' || tab === 'todas') {
+    const pintar = async () => {
+      let l;
+      try { l = (await api('/peticiones' + (tab === 'pendientes' ? '?estado=pendiente' : ''))) || []; } catch (e) { z.innerHTML = `<p class="resultado ko">${esc(e.message)}</p>`; return; }
+      if (!l.length) { z.innerHTML = vacio('peticiones', tab === 'pendientes' ? 'Nada pendiente' : 'Aún no hay peticiones', tab === 'pendientes' ? 'Cuando alguien pida un audiolibro y haga falta tu visto bueno, aparecerá aquí.' : 'Los usuarios piden desde el bot de Telegram con «audiolibro» y el título.'); return; }
+      z.innerHTML = `<div class="tabla-envolt"><table><thead><tr><th></th><th>Audiolibro</th><th>Usuario</th><th class="ocultar-movil">Fecha</th><th>Estado</th><th></th></tr></thead><tbody>
+        ${l.map((p) => `<tr>
+          <td style="width:52px">${p.portada_url ? `<div style="width:44px;height:44px;border-radius:6px;overflow:hidden">${imgPortada(p.portada_url)}</div>` : ''}</td>
+          <td>${p.libro_id ? `<a href="#/libro/${p.libro_id}"><b>${esc(p.titulo)}</b></a>` : `<b>${esc(p.titulo)}</b>`}<div class="texto3 peq">${esc(p.autor || '')}${p.duracion_min ? ` · ${duracion(p.duracion_min)}` : ''}</div>${p.motivo ? `<div class="motivo-rech">${esc(p.motivo)}</div>` : ''}</td>
+          <td><b>${esc(p.usuario)}</b>${p.servidor ? `<div class="texto3 peq">${esc(p.servidor)}</div>` : ''}</td>
+          <td class="ocultar-movil" title="${esc(fechaTitulo(p.fecha))}">${relativa(p.fecha)}${p.resuelta_por ? `<div class="texto3 peq">por ${esc(p.resuelta_por)}</div>` : ''}</td>
+          <td>${insPet(p.estado)}${p.estado === 'aprobada' && p.libro_estado ? `<div class="texto3 peq">${esc(ESTADOS[p.libro_estado] || p.libro_estado)}</div>` : ''}</td>
+          <td style="white-space:nowrap">${['pendiente', 'fallida'].includes(p.estado) ? `<button class="btn peq prim" data-ap="${p.id}">${ico('ok')} Aprobar</button> <button class="btn peq" data-re="${p.id}">${ico('cerrar')} Rechazar</button>` : ''}
+            ${p.estado !== 'pendiente' ? `<button class="btn peq ico-solo" data-bo="${p.id}" aria-label="Borrar del historial">${ico('borrar')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      $$('[data-ap]', z).forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { await api(`/peticiones/${b.dataset.ap}/aprobar`, { method: 'POST' }); toast('Aprobada: se busca ya'); pintar(); refrescarCuentaCola(); } catch (e) { fallo(e); b.disabled = false; }
+      }));
+      $$('[data-re]', z).forEach((b) => b.addEventListener('click', () => {
+        const f = abrirModal({ titulo: 'Rechazar petición', cuerpo: '<div class="campo"><label for="motRe">Motivo (se le manda al usuario, opcional)</label><input id="motRe" type="text" maxlength="200" placeholder="p. ej. no hay versión en castellano"></div>',
+          pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn peligro lleno" id="okRe">Rechazar</button>' });
+        $('#okRe', f).onclick = async () => {
+          try { await api(`/peticiones/${b.dataset.re}/rechazar`, { method: 'POST', body: { motivo: $('#motRe', f).value } }); cerrarModal(); toast('Rechazada'); pintar(); refrescarCuentaCola(); } catch (e) { fallo(e); }
+        };
+      }));
+      $$('[data-bo]', z).forEach((b) => b.addEventListener('click', async () => {
+        try { await api(`/peticiones/${b.dataset.bo}`, { method: 'DELETE' }); pintar(); } catch (e) { fallo(e); }
+      }));
+    };
+    await pintar();
+    const t = setInterval(() => { if (!document.hidden) pintar(); }, 30000);
+    alSalir(() => clearInterval(t));
+    return;
+  }
+
+  if (tab === 'usuarios') {
+    let l;
+    try { l = (await api('/peticiones/usuarios')) || []; } catch (e) { z.innerHTML = `<p class="resultado ko">${esc(e.message)}</p>`; return; }
+    z.innerHTML = `<p class="texto3 peq" style="margin-top:0">«General» usa lo que pongas en Opciones. Cambia solo a quien quieras tratar distinto.</p>
+      <div class="campo" style="max-width:320px"><input type="search" id="fUs" placeholder="Filtrar usuarios…" aria-label="Filtrar usuarios"></div>
+      <div class="tabla-envolt"><table><thead><tr><th>Usuario</th><th>Puede pedir</th><th>Aprobación</th><th>Límite</th><th class="ocultar-movil">Usadas</th><th></th></tr></thead><tbody>
+      ${l.map((u) => `<tr data-u="${esc(u.usuario)}">
+        <td><b>${esc(u.usuario)}</b>${u.total ? `<div class="texto3 peq">${u.total} peticiones en total</div>` : ''}</td>
+        <td>${triSel('permitido', u.permitido, 'Sí', 'No')}</td>
+        <td>${triSel('autoaprobar', u.autoaprobar, 'Automática', 'Manual')}</td>
+        <td><input name="limite" type="number" min="0" style="width:90px" value="${u.limite ?? ''}" placeholder="General" aria-label="Límite de ${esc(u.usuario)}"></td>
+        <td class="ocultar-movil">${u.efectivo.usadas}${u.efectivo.limite > 0 ? ` / ${u.efectivo.limite}` : ''}</td>
+        <td><button class="btn peq" data-gu hidden>${ico('ok')} Guardar</button></td></tr>`).join('')}</tbody></table></div>`;
+    $$('tr[data-u]', z).forEach((tr) => {
+      const b = $('[data-gu]', tr);
+      $$('select, input', tr).forEach((i) => i.addEventListener('input', () => { b.hidden = false; }));
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        const v = (n) => $(`[name="${n}"]`, tr).value;
+        try { await api('/peticiones/usuarios/' + encodeURIComponent(tr.dataset.u), { method: 'PUT', body: { permitido: v('permitido'), autoaprobar: v('autoaprobar'), limite: v('limite') === '' ? 'defecto' : v('limite') } });
+          toast(`${tr.dataset.u}: guardado`); b.hidden = true; } catch (e) { fallo(e); }
+        b.disabled = false;
+      });
+    });
+    $('#fUs', z).addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); $$('tr[data-u]', z).forEach((tr) => { tr.hidden = !tr.dataset.u.toLowerCase().includes(q); }); });
+    return;
+  }
+
+  // opciones
+  let aj, clave;
+  try { [aj, clave] = await Promise.all([api('/ajustes'), api('/peticiones/clave')]); } catch (e) { z.innerHTML = `<p class="resultado ko">${esc(e.message)}</p>`; return; }
+  const chk = (k, t, ayuda) => `<div class="campo"><label class="interruptor"><input type="checkbox" name="${k}" ${aj[k] ? 'checked' : ''}> <span>${t}</span></label>${ayuda ? `<span class="ayuda">${ayuda}</span>` : ''}</div>`;
+  z.innerHTML = `<form id="fPet" novalidate><section class="panel"><h2>${ico('peticiones')} Reglas generales</h2><div class="rejilla-campos">
+      ${chk('peticiones_activas', 'Aceptar peticiones', 'Si lo apagas, el bot contesta que ahora no se aceptan')}
+      ${chk('peticiones_autoaprobar', 'Aprobar todo automáticamente', 'Si no, cada petición espera a que la apruebes aquí')}
+      ${chk('peticiones_nuevos_permitidos', 'Todos pueden pedir', 'Si lo apagas, solo pueden pedir los que marques «Sí» en Usuarios')}
+      <div class="campo"><label for="pLim">Peticiones por usuario</label><input id="pLim" name="peticiones_limite" type="number" min="0" value="${aj.peticiones_limite ?? 10}"><span class="ayuda">0 = sin límite</span></div>
+      <div class="campo"><label for="pDias">Cada cuántos días</label><input id="pDias" name="peticiones_periodo_dias" type="number" min="1" value="${aj.peticiones_periodo_dias ?? 30}"></div>
+    </div></section>
+    <section class="panel"><h2>${ico('campana')} Avisos a los usuarios</h2><div class="rejilla-campos">
+      <div class="campo"><label for="pTok">Token del bot de usuarios</label><input id="pTok" name="telegram_token_usuarios" type="password" autocomplete="new-password" value="" placeholder="${aj.telegram_token_usuarios === MASCARA ? '•••• guardada (escribe para cambiarla)' : 'Token de BotFather'}"><span class="ayuda">Con este bot se avisa a cada usuario cuando aprueban o llega su audiolibro</span></div>
+    </div></section>
+    <section class="panel"><h2>${ico('enlace')} Clave API</h2><p class="texto3 peq" style="margin-top:-6px">La usa el bot (cabecera <code>X-Api-Key</code>) para buscar y pedir en nombre de los usuarios.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><code id="pClave" style="user-select:all">${esc(clave.api_key || '')}</code><button type="button" class="btn peq" id="pNueva">${ico('refrescar')} Generar otra</button></div></section>
+    <div class="guardar-fijo"><button type="submit" class="btn prim">${ico('ok')} Guardar cambios</button></div></form>`;
+  $('#fPet', z).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = {};
+    $$('#fPet input', z).forEach((i) => {
+      if (!i.name) return;
+      if (i.type === 'checkbox') d[i.name] = i.checked;
+      else if (i.type === 'password') { if (i.value) d[i.name] = i.value; }
+      else d[i.name] = Number(i.value);
+    });
+    try { await api('/ajustes', { method: 'PUT', body: d }); toast('Guardado'); vistas.peticiones(el, ['opciones']); } catch (err) { fallo(err); }
+  });
+  $('#pNueva', z).addEventListener('click', async () => {
+    const ok = await confirmar({ titulo: 'Generar otra clave', texto: 'El bot dejará de poder pedir hasta que le pongas la nueva clave.', boton: 'Generar' });
+    if (!ok) return;
+    try { const r = await api('/peticiones/clave', { method: 'POST' }); $('#pClave', z).textContent = r.api_key; toast('Clave nueva generada'); } catch (e) { fallo(e); }
+  });
 };
 
 /* ---------- Sistema ---------- */

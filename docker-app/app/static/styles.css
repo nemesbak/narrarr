@@ -271,3 +271,4 @@ tr.rechazado td { opacity: .5; }
 .barra-prog span { display: block; height: 100%; background: var(--acento, #14b8a6); transition: width .6s ease; }
 .enlace-autor { color: var(--acento, #14b8a6); text-decoration: none; font-weight: 600; }
 .enlace-autor:hover { text-decoration: underline; }
+.cuenta-tab { color: var(--acento2); }

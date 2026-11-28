@@ -3,7 +3,7 @@ import os
 
 from . import db
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 RUTA_CONFIG = db.RUTA_CONFIG
 RUTA_BIBLIOTECA = os.environ.get("NARRARR_BIBLIOTECA", "/audiolibros")
@@ -42,13 +42,21 @@ DEFINICIONES: dict[str, tuple[str | None, object, type]] = {
     "freno_horas_por_libro": (None, 24, int),
     "captura_automatica": (None, True, bool),
     "puntuacion_minima": (None, 0, int),
+    # Peticiones de usuarios (bot de Telegram u otros clientes con la clave API)
+    "peticiones_activas": (None, True, bool),
+    "peticiones_autoaprobar": (None, False, bool),
+    "peticiones_nuevos_permitidos": (None, True, bool),
+    "peticiones_limite": (None, 10, int),
+    "peticiones_periodo_dias": (None, 30, int),
+    "telegram_token_usuarios": ("TELEGRAM_TOKEN_USUARIOS", "", str),
+    "api_key": ("NARRARR_API_KEY", "", str),
     # Puntuación ajustable
     "puntos_m4b": (None, 40, int),
     "puntos_mp3": (None, 20, int),
     "puntos_flac": (None, 10, int),
 }
 
-SECRETOS = {"prowlarr_key", "qbit_clave", "telegram_token", "jellyfin_key", "emby_key"}
+SECRETOS = {"telegram_token_usuarios", "api_key", "prowlarr_key", "qbit_clave", "telegram_token", "jellyfin_key", "emby_key"}
 
 
 def _convertir(valor, tipo):

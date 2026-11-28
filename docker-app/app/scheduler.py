@@ -76,6 +76,8 @@ async def buscar_y_capturar(libro: dict) -> str:
 
 async def comprobar_descargas() -> str:
     activas = db.consultar("SELECT * FROM descargas WHERE estado IN ('en_cola','descargando','completada')")
+    from . import peticiones
+    peticiones.revisar_disponibles()
     if not activas:
         return "No hay descargas activas"
     async with downloader.QBit() as q:
@@ -107,6 +109,8 @@ async def comprobar_descargas() -> str:
                 importadas += 1
             except Exception as e:  # noqa: BLE001
                 log.warning("Importación fallida de %s: %s", d["titulo_release"], e)
+    if importadas:
+        peticiones.revisar_disponibles()
     return f"{len(activas)} descargas revisadas, {importadas} importadas"
 
 
