@@ -25,12 +25,18 @@ Readarr está abandonado y nunca se llevó bien con los audiolibros; LazyLibrari
 
 ![Biblioteca](docs/captura-biblioteca.png)
 ![Ficha de un libro](docs/captura-ficha.png)
+![Descubrir](docs/captura-descubrir.png)
 
 ## Características
 
 - Interfaz web moderna y oscura (con tema claro), responsive y 100 % en castellano.
 - Biblioteca en rejilla de portadas con filtros, búsqueda, orden y vista lista.
 - Añadir desde Audible con un clic («Añadir» o «Añadir y buscar»); avisa si ya lo tienes.
+- **Descubrir**: lo más escuchado, novedades y mejor valorado de Audible en castellano, por categorías.
+- **Peticiones de usuarios** (al estilo de Seerr) con permisos, límites y aprobación automática, manual o desde Telegram.
+- Sagas completas y opción de **unir los capítulos en un M4B** (con capítulos y portada).
+- Descarta los libros incompletos en vez de importarlos a medias.
+- Clave de acceso opcional para el panel.
 - Autores vigilados: cuando sale un libro nuevo en castellano, se añade como deseado.
 - Búsqueda automática y **búsqueda interactiva** con la puntuación y los motivos de cada lanzamiento.
 - Cola de descargas en directo e historial.
