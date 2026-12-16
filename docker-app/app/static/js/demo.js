@@ -48,11 +48,11 @@ const historial = [
 ];
 
 let ajustes = {
-  prowlarr_url: 'http://192.168.1.25:9696', prowlarr_key: '••••',
-  qbit_url: 'http://192.168.1.25:8080', qbit_usuario: 'admin', qbit_clave: '••••', qbit_categoria: 'audiolibros', qbit_ruta_remota: '/datos/torrents/audiolibros',
+  prowlarr_url: 'http://192.168.1.10:9696', prowlarr_key: '••••',
+  qbit_url: 'http://192.168.1.10:8080', qbit_usuario: 'admin', qbit_clave: '••••', qbit_categoria: 'audiolibros', qbit_ruta_remota: '/datos/torrents/audiolibros',
   ruta_biblioteca: '/audiolibros', ruta_descargas: '/descargas', formato_carpeta: '{Autor}/{Título} ({Narrador})',
   solo_castellano: true,
-  telegram_token: '', telegram_chat: '', jellyfin_url: 'http://192.168.1.25:8096', jellyfin_key: '••••', emby_url: '', emby_key: '',
+  telegram_token: '', telegram_chat: '', jellyfin_url: 'http://192.168.1.10:8096', jellyfin_key: '••••', emby_url: '', emby_key: '',
   preferir_m4b: true, semillas_minimas: 1, tamano_max_gb: 10,
   intervalo_buscar_deseados_h: 6, intervalo_escanear_biblioteca_h: 12, intervalo_vigilar_autores_h: 24, max_libros_por_pasada: 5,
 };

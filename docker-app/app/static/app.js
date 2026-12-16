@@ -777,9 +777,9 @@ vistas.actividad = async (el, [sub]) => {
 /* ---------- Ajustes ---------- */
 const SECCIONES = [
   { id: 'indexadores', titulo: 'Indexadores', ico: 'buscar', probar: ['prowlarr'], desc: 'Narrarr busca a través de Prowlarr (categorías 3030 Audio/Audiobook y 3000).', campos: [
-    ['prowlarr_url', 'URL de Prowlarr', 'url', 'p. ej. http://192.168.1.25:9696'], ['prowlarr_key', 'Clave API de Prowlarr', 'clave'] ] },
+    ['prowlarr_url', 'URL de Prowlarr', 'url', 'p. ej. http://192.168.1.10:9696'], ['prowlarr_key', 'Clave API de Prowlarr', 'clave'] ] },
   { id: 'cliente', titulo: 'Cliente de descargas', ico: 'descargar', probar: ['qbit'], desc: 'qBittorrent con la Web UI activada.', campos: [
-    ['qbit_url', 'URL de qBittorrent', 'url', 'p. ej. http://192.168.1.25:8080'], ['qbit_usuario', 'Usuario', 'text'], ['qbit_clave', 'Contraseña', 'clave'],
+    ['qbit_url', 'URL de qBittorrent', 'url', 'p. ej. http://192.168.1.10:8080'], ['qbit_usuario', 'Usuario', 'text'], ['qbit_clave', 'Contraseña', 'clave'],
     ['qbit_categoria', 'Categoría', 'text', 'Por defecto «audiolibros»'], ['qbit_ruta_remota', 'Ruta remota', 'text', 'Dónde guarda qBittorrent las descargas, vista desde qBit (se traduce a /descargas)'] ] },
   { id: 'biblioteca', titulo: 'Biblioteca', ico: 'carpeta', campos: [
     ['ruta_biblioteca', 'Carpeta de audiolibros', 'text', 'Dentro del contenedor, normalmente /audiolibros'], ['ruta_descargas', 'Carpeta de descargas', 'text', 'Normalmente /descargas'] ] },

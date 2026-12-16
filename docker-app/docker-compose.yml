@@ -10,9 +10,9 @@ services:
       - PUID=99
       - PGID=100
       - TZ=Europe/Madrid
-      - PROWLARR_URL=http://192.168.1.25:9696
+      - PROWLARR_URL=http://192.168.1.10:9696
       - PROWLARR_KEY=
-      - QBIT_URL=http://192.168.1.25:8081
+      - QBIT_URL=http://192.168.1.10:8080
       - QBIT_USUARIO=
       - QBIT_CLAVE=
       - QBIT_CATEGORIA=audiolibros
