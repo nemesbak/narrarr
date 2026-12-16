@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.3.0 — 2026-11-29
+
+- Los libros incompletos se descartan en vez de importarse a medias.
+- Opción de unir los capítulos en un único M4B.
+- Clave de acceso para el panel.
+- Aprobar peticiones desde Telegram.
+- Sagas y pestaña *Descubrir*.
+
+## 1.2.0 — 2026-11-28
+
+- Peticiones de usuarios (al estilo de Seerr) con permisos, límites y aprobación automática o manual.
+
 ## 1.1.1 — 2026-11-22
 
 - Arreglo: en Emby los audiolibros de un solo archivo salían sin portada (Emby no usa el `cover.jpg` de la carpeta). Ahora Narrarr se la sube tras importar, sin tocar el audio.
