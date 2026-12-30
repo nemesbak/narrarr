@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import auth, calidad, config, db, downloader, indexers, library, metadata, notify, peticiones, scheduler, scoring
+from . import auth, calidad, capitulos, config, db, downloader, indexers, library, metadata, notify, peticiones, scheduler, scoring
 
 # ---------------- registro ----------------
 os.makedirs(config.RUTA_CONFIG, exist_ok=True)
@@ -41,6 +41,7 @@ async def ciclo(_app):
     db.iniciar()
     peticiones.iniciar()
     calidad.iniciar()
+    capitulos.iniciar()
     log.info("Narrarr %s arrancado (biblioteca: %s)", config.VERSION, config.obtener("ruta_biblioteca"))
     tarea = asyncio.create_task(scheduler.bucle())
     yield

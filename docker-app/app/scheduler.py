@@ -3,7 +3,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 
-from . import calidad, config, db, downloader, importer, indexers, library, metadata
+from . import calidad, capitulos, config, db, downloader, importer, indexers, library, metadata
 
 log = logging.getLogger("narrarr.planificador")
 
@@ -14,6 +14,7 @@ TAREAS: dict[str, dict] = {
     "buscar_deseados": {"nombre": "Buscar deseados", "ajuste": "intervalo_buscar_deseados"},
     "escanear_biblioteca": {"nombre": "Escanear biblioteca", "ajuste": "intervalo_escanear_biblioteca"},
     "vigilar_autores": {"nombre": "Vigilar autores", "ajuste": "intervalo_vigilar_autores"},
+    "poner_capitulos": {"nombre": "Poner capítulos", "ajuste": "intervalo_poner_capitulos"},
 }
 for _t in TAREAS.values():
     _t.update({"ultimo": None, "proximo": None, "ejecutando": False, "resultado": None})
@@ -168,6 +169,7 @@ FUNCIONES = {
     "buscar_deseados": buscar_deseados,
     "escanear_biblioteca": escanear_biblioteca,
     "vigilar_autores": vigilar_autores,
+    "poner_capitulos": capitulos.revisar,
 }
 
 
@@ -200,7 +202,7 @@ def lanzar(nombre: str) -> None:
 async def bucle() -> None:
     """Bucle principal: cada 15 s mira qué tareas tocan."""
     ahora = datetime.now()
-    retrasos = {"comprobar_descargas": 0.5, "escanear_biblioteca": 1, "vigilar_autores": 5, "buscar_deseados": 10}
+    retrasos = {"comprobar_descargas": 0.5, "escanear_biblioteca": 1, "vigilar_autores": 5, "buscar_deseados": 10, "poner_capitulos": 15}
     for k, t in TAREAS.items():
         t["proximo"] = (ahora + timedelta(minutes=retrasos[k])).isoformat(timespec="seconds")
     while True:

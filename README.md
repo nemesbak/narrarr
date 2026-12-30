@@ -35,6 +35,7 @@ Readarr está abandonado y nunca se llevó bien con los audiolibros; LazyLibrari
 - **Descubrir**: lo más escuchado, novedades y mejor valorado de Audible en castellano, por categorías.
 - **Peticiones de usuarios** (al estilo de Seerr) con permisos, límites y aprobación automática, manual o desde Telegram.
 - Sagas completas y opción de **unir los capítulos en un M4B** (con capítulos y portada).
+- **Capítulos automáticos**: si un libro viene en un solo archivo sin marcas, oye al narrador («Capítulo siete…») y las pone, sin recodificar y sin salir de tu servidor.
 - Descarta los libros incompletos en vez de importarlos a medias.
 - Clave de acceso opcional para el panel.
 - Autores vigilados: cuando sale un libro nuevo en castellano, se añade como deseado.

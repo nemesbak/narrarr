@@ -795,10 +795,11 @@ const SECCIONES = [
     ['comprobar_duracion', 'Rechazar libros incompletos', 'bool', 'Compara la duración con la de Audible; si se queda corto, descarta ese lanzamiento y busca otro'],
     ['tolerancia_duracion', 'Mínimo de duración (%)', 'number', 'Por debajo de este porcentaje de la duración de Audible se considera incompleto (85 por defecto)'],
     ['unir_m4b', 'Unir las partes en un M4B', 'bool', 'Varios mp3 o CD1/CD2 → un solo M4B con capítulos, portada y metadatos'],
-    ['m4b_kbps', 'Calidad al recodificar (kbps)', 'number', 'Solo si hay que convertir de mp3; los m4a se unen sin recodificar'] ] },
+    ['m4b_kbps', 'Calidad al recodificar (kbps)', 'number', 'Solo si hay que convertir de mp3; los m4a se unen sin recodificar'],
+    ['poner_capitulos', 'Poner capítulos a los que no los traen', 'bool', 'Oye al narrador tras cada silencio largo («Capítulo siete…») y añade las marcas sin recodificar. Todo en local'] ] },
   { id: 'programacion', titulo: 'Programación', ico: 'reloj', desc: 'Cada cuánto se ejecutan las tareas automáticas.', campos: [
     ['intervalo_buscar_deseados', 'Buscar deseados cada (minutos)', 'number'], ['intervalo_escanear_biblioteca', 'Escanear biblioteca cada (minutos)', 'number'],
-    ['intervalo_vigilar_autores', 'Vigilar autores cada (minutos)', 'number'], ['intervalo_comprobar_descargas', 'Comprobar descargas cada (minutos)', 'number'],
+    ['intervalo_vigilar_autores', 'Vigilar autores cada (minutos)', 'number'], ['intervalo_poner_capitulos', 'Poner capítulos cada (minutos)', 'number'], ['intervalo_comprobar_descargas', 'Comprobar descargas cada (minutos)', 'number'],
     ['freno_max_libros', 'Máximo de libros por pasada', 'number', 'Freno anti-baneo de trackers privados'], ['freno_pausa_segundos', 'Pausa entre búsquedas (s)', 'number'],
     ['freno_horas_por_libro', 'Horas mínimas entre búsquedas del mismo libro', 'number'] ] },
 ];

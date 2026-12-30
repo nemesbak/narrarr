@@ -3,7 +3,7 @@ import os
 
 from . import db
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 RUTA_CONFIG = db.RUTA_CONFIG
 RUTA_BIBLIOTECA = os.environ.get("NARRARR_BIBLIOTECA", "/audiolibros")
@@ -37,6 +37,7 @@ DEFINICIONES: dict[str, tuple[str | None, object, type]] = {
     "intervalo_buscar_deseados": (None, 360, int),
     "intervalo_escanear_biblioteca": (None, 720, int),
     "intervalo_vigilar_autores": (None, 1440, int),
+    "intervalo_poner_capitulos": (None, 720, int),
     "freno_max_libros": (None, 5, int),
     "freno_pausa_segundos": (None, 30, int),
     "freno_horas_por_libro": (None, 24, int),
@@ -55,6 +56,7 @@ DEFINICIONES: dict[str, tuple[str | None, object, type]] = {
     "tolerancia_duracion": (None, 85, int),
     "unir_m4b": (None, True, bool),
     "m4b_kbps": (None, 96, int),
+    "poner_capitulos": (None, True, bool),
     "api_key": ("NARRARR_API_KEY", "", str),
     # Puntuación ajustable
     "puntos_m4b": (None, 40, int),

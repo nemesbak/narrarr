@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.4.0 — 2026-12-30
+
+- **Capítulos automáticos**: a los audiolibros de un solo archivo que vienen sin marcas se les ponen. Se buscan los silencios largos, se transcribe lo que dice el narrador justo después («Capítulo siete», «Siete. Título») y se añaden las marcas sin recodificar el audio. Todo en local y sin tarjeta gráfica, con [tinyasr](https://github.com/dkaraush/tinyasr) (Apache 2.0). Si la numeración no es clara, el archivo no se toca.
+
 ## 1.3.0 — 2026-11-29
 
 - Los libros incompletos se descartan en vez de importarse a medias.
